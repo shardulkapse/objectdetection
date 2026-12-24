@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test src/lib/gaze.test.ts",
+    "test": "node --test \"src/**/*.test.ts\"",
     "postinstall": "node -e \"fs.cpSync('node_modules/@mediapipe/face_mesh', 'public/face_mesh', { recursive: true })\""
   },
   "dependencies": {

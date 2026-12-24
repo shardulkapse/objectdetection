@@ -41,6 +41,7 @@ export default function ProctoringPOCPage() {
     modelReady,
     cameraReady,
     log,
+    incidents,
     face,
     baseline,
     thresholds,
@@ -50,7 +51,8 @@ export default function ProctoringPOCPage() {
   } = useProctoring(videoRef);
 
   const badge = BADGES[status];
-  const attentionOk = face.faceCount === 1 && face.isLookingAtScreen;
+  const openIncident = incidents.find((i) => i.end === null);
+  const attentionOk = face.faceCount === 1 && !openIncident;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -121,7 +123,9 @@ export default function ProctoringPOCPage() {
                 <span className="text-xs font-bold">
                   {attentionOk
                     ? "Attention OK"
-                    : (face.violationReason ?? "Attention issue")}
+                    : (openIncident?.label ??
+                      face.violationReason ??
+                      "Attention issue")}
                 </span>
               </div>
             </div>
@@ -160,7 +164,7 @@ export default function ProctoringPOCPage() {
 
             <div className="my-4 h-px w-full bg-white/10" />
 
-            <EventLog log={log} />
+            <EventLog log={log} incidents={incidents} />
 
             <div className="mt-4 rounded-2xl border border-white/10 bg-linear-to-b from-indigo-500/10 to-black/10 p-3 text-xs text-slate-100/85">
               Tip: Click <span className="font-extrabold">Calibrate gaze</span>{" "}

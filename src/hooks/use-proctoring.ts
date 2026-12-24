@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import {
-  CENTERED_IRIS,
-  isLookingAway,
-  medianIris,
-  readIris,
-  type Iris,
+  DEFAULT_BASELINE,
+  lookingAwayReason,
+  medianGaze,
+  readGaze,
+  type Gaze,
   type Thresholds,
 } from "@/lib/gaze";
+import {
+  IncidentTracker,
+  type Incident,
+  type Sighting,
+} from "@/lib/incidents";
 import { loadModels } from "@/lib/models";
 
 export type Status =
@@ -19,9 +24,9 @@ export type Status =
 
 export type FaceInfo = {
   faceCount: number;
-  isLookingAtScreen: boolean;
+  /** What is wrong in this very frame, before any delay. */
   violationReason: string | null;
-  iris: Iris;
+  gaze: Gaze;
 };
 
 export type LogEntry = { id: number; ts: number; text: string };
@@ -48,23 +53,24 @@ export function useProctoring(videoRef: RefObject<HTMLVideoElement | null>) {
   const [modelReady, setModelReady] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [log, setLog] = useState<LogEntry[]>([]);
+  const [incidents, setIncidents] = useState<Incident[]>([]);
   const [face, setFace] = useState<FaceInfo>({
     faceCount: 0,
-    isLookingAtScreen: true,
     violationReason: null,
-    iris: CENTERED_IRIS,
+    gaze: DEFAULT_BASELINE,
   });
-  const [baseline, setBaseline] = useState(CENTERED_IRIS);
+  const [baseline, setBaseline] = useState(DEFAULT_BASELINE);
   const [thresholds, setThresholds] = useState<Thresholds>({
     horizontal: 0.18,
     vertical: 0.22,
+    headAngle: 20,
+    awayDelay: 1.5,
   });
 
   // The camera loops outlive a render, so they read these through refs.
-  const faceRef = useRef(face);
   const baselineRef = useRef(baseline);
   const thresholdsRef = useRef(thresholds);
-  const samplesRef = useRef<Iris[] | null>(null); // null unless calibrating
+  const samplesRef = useRef<Gaze[] | null>(null); // null unless calibrating
   const nextLogId = useRef(0);
 
   const pushLog = useCallback((text: string) => {
@@ -79,6 +85,7 @@ export function useProctoring(videoRef: RefObject<HTMLVideoElement | null>) {
     let frame = 0;
     let detectTimer = 0;
     let stream: MediaStream | null = null;
+    const tracker = new IncidentTracker();
 
     const release = () => {
       ended = true;
@@ -86,26 +93,21 @@ export function useProctoring(videoRef: RefObject<HTMLVideoElement | null>) {
       window.clearInterval(detectTimer);
       stream?.getTracks().forEach((t) => t.stop());
       samplesRef.current = null;
+      tracker.finish();
+      setIncidents(tracker.incidents);
       setCameraReady(false);
     };
 
-    const updateFace = (next: Omit<FaceInfo, "iris"> & { iris?: Iris }) => {
-      faceRef.current = { ...faceRef.current, ...next };
-      setFace(faceRef.current);
-    };
-
-    const addCalibrationSample = (samples: Iris[], iris: Iris) => {
-      samples.push(iris);
+    const addCalibrationSample = (samples: Gaze[], gaze: Gaze) => {
+      samples.push(gaze);
       if (samples.length < CALIBRATION_SAMPLES) return;
 
-      const result = medianIris(samples);
+      const result = medianGaze(samples);
       samplesRef.current = null;
       baselineRef.current = result;
       setBaseline(result);
       setStatus("Running");
-      pushLog(
-        `Calibration done. Baselines: LX ${result.leftX.toFixed(2)} RX ${result.rightX.toFixed(2)} LY ${result.leftY.toFixed(2)} RY ${result.rightY.toFixed(2)}`,
-      );
+      pushLog("Calibration done.");
     };
 
     const run = async () => {
@@ -137,33 +139,50 @@ export function useProctoring(videoRef: RefObject<HTMLVideoElement | null>) {
       setStatus("Running");
       pushLog("Models loaded. Camera started. Click “Calibrate gaze”.");
 
+      const report = (source: string, sightings: Sighting[]) => {
+        const raised = tracker.update(source, sightings, Date.now(), () =>
+          captureFrame(video),
+        );
+        setIncidents(tracker.incidents);
+        for (const incident of raised) console.log("Incident:", incident);
+      };
+
       faceMesh.onResults((results) => {
         if (ended) return;
         const faces = results.multiFaceLandmarks ?? [];
+        const delay = thresholdsRef.current.awayDelay * 1000;
 
         if (faces.length !== 1) {
-          updateFace({
+          const violationReason =
+            faces.length === 0 ? "No face detected" : "Multiple faces detected";
+          setFace((prev) => ({
+            ...prev,
             faceCount: faces.length,
-            isLookingAtScreen: false,
-            violationReason:
-              faces.length === 0 ? "No face detected" : "Multiple faces detected",
-          });
+            violationReason,
+          }));
+          report("face", [
+            faces.length === 0
+              ? { key: "attention", label: violationReason, delay }
+              : { key: "faces", label: violationReason },
+          ]);
           return;
         }
 
-        const iris = readIris(faces[0]);
+        const gaze = readGaze(faces[0], video.videoHeight / video.videoWidth);
         const samples = samplesRef.current;
-        if (samples) addCalibrationSample(samples, iris);
+        if (samples) addCalibrationSample(samples, gaze);
 
-        const away =
-          !samples &&
-          isLookingAway(iris, baselineRef.current, thresholdsRef.current);
-        updateFace({
-          faceCount: 1,
-          isLookingAtScreen: !away,
-          violationReason: away ? "Looking away from screen" : null,
-          iris,
-        });
+        const violationReason = samples
+          ? null
+          : lookingAwayReason(gaze, baselineRef.current, thresholdsRef.current);
+        setFace({ faceCount: 1, violationReason, gaze });
+        // Same key as a missing face, so switching between the two does not reset the delay.
+        report(
+          "face",
+          violationReason
+            ? [{ key: "attention", label: violationReason, delay }]
+            : [],
+        );
       });
 
       const faceLoop = async () => {
@@ -187,36 +206,13 @@ export function useProctoring(videoRef: RefObject<HTMLVideoElement | null>) {
             (p) => TARGET_OBJECTS.includes(p.class) && p.score > 0.6,
           );
           if (ended) return;
-
-          const current = faceRef.current;
-          const attentionIssue =
-            !current.isLookingAtScreen || current.faceCount !== 1;
-          if (found.length === 0 && !attentionIssue) return;
-
-          console.log("POC payload:", {
-            ts: Date.now(),
-            attention: {
-              faceCount: current.faceCount,
-              ok: current.isLookingAtScreen,
-              reason: current.violationReason,
-              iris: current.iris,
-              baseline: baselineRef.current,
-              thresholds: thresholdsRef.current,
-            },
-            objects: found.map((p) => ({ class: p.class, score: p.score })),
-            imageBase64: captureFrame(video),
-          });
-
-          if (found.length > 0) {
-            pushLog(
-              `Forbidden object: ${found
-                .map((p) => `${p.class} (${p.score.toFixed(2)})`)
-                .join(", ")}`,
-            );
-          }
-          if (attentionIssue) {
-            pushLog(`Attention: ${current.violationReason ?? "Issue"}`);
-          }
+          report(
+            "object",
+            found.map((p) => ({
+              key: p.class,
+              label: `Forbidden object: ${p.class}`,
+            })),
+          );
         } catch (e) {
           console.error("Detect error", e);
         } finally {
@@ -259,6 +255,7 @@ export function useProctoring(videoRef: RefObject<HTMLVideoElement | null>) {
     modelReady,
     cameraReady,
     log,
+    incidents,
     face,
     baseline,
     thresholds,
