@@ -1,8 +1,9 @@
-import { IncidentList } from "@/components/incident-list";
 import { IncidentTimeline } from "@/components/incident-timeline";
+import { SheetTitle } from "@/components/sheet-title";
 import { Button } from "@/components/ui/button";
 import type { Incident } from "@/lib/incidents";
-import { formatClock } from "@/lib/utils";
+import { flaggedTime } from "@/lib/summary";
+import { formatClock, formatDuration } from "@/lib/utils";
 
 type Session = { startedAt: number; endedAt: number; incidents: Incident[] };
 
@@ -39,57 +40,69 @@ export function SummaryScreen({
   const incidents = [...newestFirst].reverse();
 
   return (
-    <section className="mx-auto max-w-3xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight">
-            Session summary
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {formatClock(endedAt - startedAt)} long, {incidents.length}{" "}
-            {incidents.length === 1 ? "incident" : "incidents"}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => downloadJson({ startedAt, endedAt, incidents })}
-          >
-            Export JSON
-          </Button>
-          <Button onClick={onRestart}>New session</Button>
-        </div>
-      </div>
+    <section className="space-y-6">
+      <SheetTitle
+        title="Session summary"
+        fields={[
+          { label: "Length", value: formatClock(endedAt - startedAt) },
+          { label: "Incidents", value: incidents.length },
+          {
+            label: "Flagged time",
+            value: formatDuration(flaggedTime(incidents, endedAt)),
+          },
+        ]}
+      />
 
       {notice && (
-        <p
-          role="alert"
-          className="rounded-lg border border-amber-400/40 p-3 text-sm"
-        >
+        <p role="alert" className="border border-foreground px-4 py-3 font-medium">
           {notice}
         </p>
       )}
 
-      {incidents.length > 0 && (
-        <div className="rounded-xl border bg-card p-4">
-          <h3 className="mb-3 text-sm font-medium">Timeline</h3>
+      {incidents.length === 0 ? (
+        <p className="text-lg">Nothing was flagged in this session.</p>
+      ) : (
+        <>
           <IncidentTimeline
             incidents={incidents}
             startedAt={startedAt}
             endedAt={endedAt}
           />
-        </div>
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
+            {incidents.map((i) => (
+              <li key={i.id} className="border">
+                {/* eslint-disable-next-line @next/next/no-img-element -- in-memory data URL */}
+                <img
+                  src={i.snapshot}
+                  alt={`Snapshot: ${i.label}`}
+                  className="w-full"
+                />
+                <div className="px-3 py-2.5">
+                  <div className="font-semibold">{i.label}</div>
+                  <div className="tabular-nums">
+                    {formatClock(i.start - startedAt)},{" "}
+                    {formatDuration((i.end ?? endedAt) - i.start)}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
-      <div>
-        <h3 className="mb-2 text-sm font-medium">Incidents</h3>
-        <IncidentList incidents={incidents} startedAt={startedAt} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button onClick={onRestart}>New session</Button>
+        <Button
+          variant="outline"
+          onClick={() => downloadJson({ startedAt, endedAt, incidents })}
+        >
+          Export JSON
+        </Button>
+        <p className="flex-[1_1_260px]">
+          Nothing is saved. Starting a new session or closing this tab discards
+          this summary. The export includes the snapshots.
+        </p>
       </div>
-
-      <p className="text-xs text-muted-foreground">
-        Nothing is saved. Starting a new session or closing this tab discards
-        this summary. The export includes the snapshots.
-      </p>
     </section>
   );
 }

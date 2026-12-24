@@ -6,26 +6,26 @@ export function CameraView({
   state,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
-  /** Shown over the video while a session is running. */
+  /** Shown under the video while a session is running. */
   state: { ok: boolean; text: string } | null;
 }) {
   return (
-    <div className="relative overflow-hidden rounded-xl border bg-black">
+    <div>
       <video
         ref={videoRef}
         width={VIDEO_WIDTH}
         height={VIDEO_HEIGHT}
-        className="h-auto w-full"
+        className="h-auto w-full border border-foreground bg-muted"
         playsInline
         muted
       />
       {state && (
         <div
           role="status"
-          className="absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-black/70 px-3 py-1.5 text-sm font-medium"
+          className={`mt-3.5 flex items-center gap-3.5 border border-foreground px-4 py-2.5 font-condensed text-[28px] leading-tight font-bold ${state.ok ? "" : "bg-foreground text-background"}`}
         >
           <span
-            className={`size-2.5 rounded-full ${state.ok ? "bg-emerald-400" : "bg-rose-400"}`}
+            className={`size-4.5 shrink-0 rounded-full border-2 border-current ${state.ok ? "" : "bg-current"}`}
           />
           {state.text}
         </div>

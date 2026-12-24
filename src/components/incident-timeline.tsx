@@ -1,7 +1,9 @@
+import { Bubble } from "@/components/bubble";
 import type { Incident } from "@/lib/incidents";
+import { bubbleScale } from "@/lib/summary";
 import { formatClock, formatDuration } from "@/lib/utils";
 
-/** One lane per kind of incident; the incident list holds the same data as text. */
+/** One row of bubbles per kind of incident, filled where it was going on. */
 export function IncidentTimeline({
   incidents,
   startedAt,
@@ -11,38 +13,50 @@ export function IncidentTimeline({
   startedAt: number;
   endedAt: number;
 }) {
-  const total = Math.max(1, endedAt - startedAt);
+  const { stepMs, per, marks } = bubbleScale(endedAt - startedAt);
   const labels = [...new Set(incidents.map((i) => i.label))];
+  const describe = (i: Incident) =>
+    `at ${formatClock(i.start - startedAt)} for ${formatDuration((i.end ?? endedAt) - i.start)}`;
 
   return (
-    <div className="space-y-3">
-      {labels.map((label) => (
-        <div key={label}>
-          <div className="mb-1 text-xs text-muted-foreground">{label}</div>
-          <div className="relative h-4 rounded bg-muted">
-            {incidents
-              .filter((i) => i.label === label)
-              .map((i) => {
-                const end = i.end ?? endedAt;
+    <section>
+      <h3 className="mb-2.5 text-lg font-semibold">
+        One bubble per {per}, filled where something was flagged
+      </h3>
+      {labels.map((label) => {
+        const own = incidents.filter((i) => i.label === label);
+        return (
+          <div
+            key={label}
+            className="flex flex-col gap-2 px-2.5 py-2 even:bg-muted sm:flex-row sm:items-center"
+          >
+            <span className="w-32 shrink-0 text-[15px] leading-tight font-medium">
+              {label}
+            </span>
+            <div
+              role="img"
+              aria-label={`${label}: ${own.map(describe).join(", ")}`}
+              className="flex flex-wrap gap-1"
+            >
+              {marks.map((mark, n) => {
+                const from = startedAt + n * stepMs;
+                const hit = own.find(
+                  (i) => i.start < from + stepMs && (i.end ?? endedAt) >= from,
+                );
                 return (
-                  <div
-                    key={i.id}
-                    title={`${label}: at ${formatClock(i.start - startedAt)}, ${formatDuration(end - i.start)}`}
-                    className="absolute inset-y-0 min-w-1 rounded bg-rose-400 ring-1 ring-card hover:bg-rose-300"
-                    style={{
-                      left: `min(${((i.start - startedAt) / total) * 100}%, 100% - 4px)`,
-                      width: `${((end - i.start) / total) * 100}%`,
-                    }}
-                  />
+                  <Bubble
+                    key={mark}
+                    filled={!!hit}
+                    title={hit && `${label} ${describe(hit)}`}
+                  >
+                    {mark}
+                  </Bubble>
                 );
               })}
+            </div>
           </div>
-        </div>
-      ))}
-      <div className="flex justify-between text-xs tabular-nums text-muted-foreground">
-        <span>0:00</span>
-        <span>{formatClock(total)}</span>
-      </div>
-    </div>
+        );
+      })}
+    </section>
   );
 }

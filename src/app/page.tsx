@@ -1,13 +1,29 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalibrationOverlay } from "@/components/calibration-overlay";
 import { CameraView } from "@/components/camera-view";
 import { IntroScreen } from "@/components/intro-screen";
 import { LivePanel } from "@/components/live-panel";
 import { SetupPanel } from "@/components/setup-panel";
+import { SheetTitle } from "@/components/sheet-title";
 import { SummaryScreen } from "@/components/summary-screen";
 import { useProctoring } from "@/hooks/use-proctoring";
+import { formatClock } from "@/lib/utils";
+
+function Elapsed({ since }: { since: number }) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setElapsed(Date.now() - since), 1000);
+    return () => clearInterval(timer);
+  }, [since]);
+  return formatClock(elapsed);
+}
+
+/** The black block a scanner lines the sheet up with. */
+const RegistrationMark = () => (
+  <span aria-hidden className="h-4 w-8.5 bg-foreground" />
+);
 
 export default function ProctoringPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -31,9 +47,11 @@ export default function ProctoringPage() {
   const openIncident = incidents.find((i) => i.end === null);
 
   return (
-    <div className="mx-auto min-h-dvh max-w-6xl px-5 py-6">
-      <header className="mb-6 border-b pb-4">
-        <h1 className="font-semibold">Webcam Proctoring Demo</h1>
+    <div className="mx-auto min-h-dvh max-w-7xl px-4 py-7 sm:px-10">
+      <header className="mb-5 flex items-center justify-between gap-4">
+        <RegistrationMark />
+        <h1 className="font-semibold text-sheet">Webcam Proctoring Demo</h1>
+        <RegistrationMark />
       </header>
 
       <main>
@@ -49,7 +67,20 @@ export default function ProctoringPage() {
           />
         ) : (
           // Setup and live share this tree so the video element keeps its stream.
-          <div className="grid items-start gap-5 lg:grid-cols-[1.4fr_1fr]">
+          <div className="grid items-start gap-x-7 gap-y-5 lg:grid-cols-[3fr_2fr]">
+            <div className="lg:col-span-2">
+              <SheetTitle
+                title={startedAt === null ? "Get ready" : "Session in progress"}
+                fields={
+                  startedAt === null
+                    ? []
+                    : [
+                        { label: "Time", value: <Elapsed since={startedAt} /> },
+                        { label: "Incidents", value: incidents.length },
+                      ]
+                }
+              />
+            </div>
             <CameraView
               videoRef={videoRef}
               state={
@@ -60,7 +91,7 @@ export default function ProctoringPage() {
                     : { ok: true, text: "All good" }
               }
             />
-            <section className="rounded-xl border bg-card p-5">
+            <section>
               {startedAt === null ? (
                 <SetupPanel
                   status={status}

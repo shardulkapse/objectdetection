@@ -4,7 +4,7 @@ An exam proctoring demo that runs entirely in the browser. It watches the webcam
 
 ![A running session with an open incident](docs/live.jpg)
 
-![The summary with a timeline of incidents](docs/summary.jpg)
+![The summary, with a bubble filled in wherever something was flagged](docs/summary.jpg)
 
 ## What it flags
 
@@ -30,7 +30,7 @@ npm run dev
 Then open <http://localhost:3000>. Browsers only allow camera access on `localhost` or over HTTPS.
 
 ```bash
-npm test        # gaze and incident logic
+npm test        # gaze, incident and summary logic
 npm run lint
 npm run build
 ```

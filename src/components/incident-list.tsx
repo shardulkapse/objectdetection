@@ -9,33 +9,23 @@ export function IncidentList({
   startedAt: number;
 }) {
   if (incidents.length === 0) {
-    return (
-      <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-        No incidents.
-      </p>
-    );
+    return <p className="bg-muted px-3 py-2">Nothing so far.</p>;
   }
 
   return (
-    <ul className="space-y-2">
+    <ul>
       {incidents.map((i) => (
         <li
           key={i.id}
-          className="flex items-center gap-3 rounded-lg border bg-background/40 p-3"
+          className="flex gap-3.5 px-3 py-2 tabular-nums odd:bg-muted"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element -- in-memory data URL */}
-          <img
-            src={i.snapshot}
-            alt={`Snapshot: ${i.label}`}
-            className="h-14 rounded-md"
-          />
-          <div className="min-w-0">
-            <div className="text-sm font-medium">{i.label}</div>
-            <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
-              at {formatClock(i.start - startedAt)} •{" "}
-              {i.end === null ? "ongoing" : formatDuration(i.end - i.start)}
-            </div>
-          </div>
+          <span className="w-13 shrink-0 font-semibold">
+            {formatClock(i.start - startedAt)}
+          </span>
+          <span className="flex-1">{i.label}</span>
+          <span>
+            {i.end === null ? "now" : formatDuration(i.end - i.start)}
+          </span>
         </li>
       ))}
     </ul>

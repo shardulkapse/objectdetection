@@ -36,7 +36,29 @@ export const VIDEO_HEIGHT = 420;
 const VIDEO_FPS = 12;
 
 const DETECT_INTERVAL = 900; // ms
-const TARGET_OBJECTS = ["book", "cell phone", "laptop", "remote"];
+
+/** Incident labels by COCO-SSD class; other classes are ignored. */
+const OBJECT_LABELS: Record<string, string> = {
+  book: "Book in view",
+  "cell phone": "Phone in view",
+  laptop: "Laptop in view",
+  remote: "Remote in view",
+};
+const NOBODY = "Nobody in view";
+const EXTRA_PERSON = "Another person in view";
+
+/** Which of the live checks pass, judged by the incidents still going on. */
+export const readChecks = (incidents: Incident[]) => {
+  const open = incidents.filter((i) => i.end === null).map((i) => i.label);
+  const isObject = (label: string) =>
+    Object.values(OBJECT_LABELS).includes(label);
+  return {
+    // With nobody in view there are no eyes on the screen either.
+    eyes: open.every((l) => isObject(l) || l === EXTRA_PERSON),
+    people: !open.includes(NOBODY) && !open.includes(EXTRA_PERSON),
+    objects: !open.some(isObject),
+  };
+};
 const CALIBRATION_SAMPLES = 30;
 
 const NO_FACE: FaceInfo = {
@@ -189,7 +211,7 @@ export function useProctoring(videoRef: RefObject<HTMLVideoElement | null>) {
 
         if (faces.length !== 1) {
           const violationReason =
-            faces.length === 0 ? "No face detected" : "Multiple faces detected";
+            faces.length === 0 ? NOBODY : EXTRA_PERSON;
           setFace((prev) => ({
             ...prev,
             faceCount: faces.length,
@@ -238,14 +260,14 @@ export function useProctoring(videoRef: RefObject<HTMLVideoElement | null>) {
         detecting = true;
         try {
           const found = (await objects.detect(video)).filter(
-            (p) => TARGET_OBJECTS.includes(p.class) && p.score > 0.6,
+            (p) => p.class in OBJECT_LABELS && p.score > 0.6,
           );
           if (ended) return;
           report(
             "object",
             found.map((p) => ({
               key: p.class,
-              label: `Forbidden object: ${p.class}`,
+              label: OBJECT_LABELS[p.class],
             })),
           );
         } catch (e) {

@@ -22,7 +22,7 @@ export function Telemetry({
 }) {
   return (
     <div>
-      <table className="w-full text-xs tabular-nums">
+      <table className="w-full text-sm tabular-nums">
         <thead className="text-left text-muted-foreground">
           <tr>
             <th className="py-1 font-medium">Reading</th>
@@ -40,7 +40,7 @@ export function Telemetry({
           ))}
         </tbody>
       </table>
-      <p className="mt-2 text-xs text-muted-foreground">
+      <p className="mt-2 text-sm text-muted-foreground">
         This frame: {violationReason ?? "OK"}
       </p>
     </div>

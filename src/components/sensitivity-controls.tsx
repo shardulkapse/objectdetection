@@ -16,13 +16,13 @@ export function SensitivityControls({
 }) {
   return (
     <div className="space-y-2">
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Higher values are more forgiving.
       </p>
       {SLIDERS.map(({ key, label, min, max, step, digits, unit }) => (
         <label
           key={key}
-          className="grid grid-cols-[80px_1fr_40px] items-center gap-2 text-xs"
+          className="grid grid-cols-[84px_1fr_44px] items-center gap-2 text-sm"
         >
           {label}
           <input

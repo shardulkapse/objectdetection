@@ -1,4 +1,5 @@
 import { Eye, Smartphone, Users } from "lucide-react";
+import { SheetTitle } from "@/components/sheet-title";
 import { Button } from "@/components/ui/button";
 
 const CHECKS = [
@@ -9,36 +10,37 @@ const CHECKS = [
 
 export function IntroScreen({ onStart }: { onStart: () => void }) {
   return (
-    <section className="mx-auto max-w-xl py-10">
-      <h2 className="text-3xl font-semibold tracking-tight text-balance">
-        Exam proctoring that runs entirely in your browser
-      </h2>
-      <p className="mt-3 text-muted-foreground">
+    <section className="mx-auto max-w-4xl space-y-7">
+      <SheetTitle title="Exam proctoring that runs entirely in your browser" />
+
+      <p className="max-w-prose text-lg">
         During a session, your webcam feed is checked for the things below. At
-        the end you get a timeline of every incident.
+        the end you get a sheet with every incident marked on it.
       </p>
 
-      <ul className="mt-6 space-y-3">
-        {CHECKS.map(({ icon: Icon, text }) => (
-          <li key={text} className="flex items-center gap-3 text-sm">
-            <Icon aria-hidden className="size-5 text-muted-foreground" />
-            {text}
-          </li>
-        ))}
-      </ul>
-
-      <div className="mt-8 rounded-xl border bg-card p-4 text-sm">
-        <h3 className="font-medium">Your privacy</h3>
-        <p className="mt-1 text-muted-foreground">
-          Video is analysed on this device and never uploaded. Snapshots of
-          incidents stay in this tab and are gone when you close or refresh it,
-          unless you export them.
-        </p>
+      <div className="grid gap-7 md:grid-cols-2">
+        <div>
+          <h3 className="mb-2.5 text-lg font-semibold">What gets marked</h3>
+          <ul className="divide-y border-y">
+            {CHECKS.map(({ icon: Icon, text }) => (
+              <li key={text} className="flex items-center gap-3 px-1 py-3">
+                <Icon aria-hidden className="size-5 shrink-0 text-sheet" />
+                {text}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="bg-muted p-5">
+          <h3 className="mb-2.5 text-lg font-semibold">Your privacy</h3>
+          <p>
+            Video is analysed on this device and never uploaded. Snapshots of
+            incidents stay in this tab and are gone when you close or refresh
+            it, unless you export them.
+          </p>
+        </div>
       </div>
 
-      <Button size="lg" className="mt-6" onClick={onStart}>
-        Agree and turn on camera
-      </Button>
+      <Button onClick={onStart}>Agree and turn on camera</Button>
     </section>
   );
 }

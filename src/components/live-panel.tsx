@@ -1,21 +1,17 @@
-import { useEffect, useState } from "react";
+import { Bubble } from "@/components/bubble";
 import { IncidentList } from "@/components/incident-list";
 import { SensitivityControls } from "@/components/sensitivity-controls";
 import { Telemetry } from "@/components/telemetry";
 import { Button } from "@/components/ui/button";
-import type { FaceInfo } from "@/hooks/use-proctoring";
+import { readChecks, type FaceInfo } from "@/hooks/use-proctoring";
 import type { Gaze, Thresholds } from "@/lib/gaze";
 import type { Incident } from "@/lib/incidents";
-import { formatClock } from "@/lib/utils";
 
-function Elapsed({ since }: { since: number }) {
-  const [elapsed, setElapsed] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => setElapsed(Date.now() - since), 1000);
-    return () => clearInterval(timer);
-  }, [since]);
-  return <span className="tabular-nums">{formatClock(elapsed)}</span>;
-}
+const CHECKS = [
+  { key: "eyes", text: "Eyes on screen" },
+  { key: "people", text: "One person in view" },
+  { key: "objects", text: "No phone, book or other device" },
+] as const;
 
 export function LivePanel({
   startedAt,
@@ -36,31 +32,40 @@ export function LivePanel({
   onCalibrate: () => void;
   onStop: () => void;
 }) {
+  const checks = readChecks(incidents);
+
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-semibold">Session running</h2>
-          <p className="text-sm text-muted-foreground">
-            <Elapsed since={startedAt} />
-          </p>
-        </div>
-        <Button variant="destructive" onClick={onStop}>
-          End session
-        </Button>
+    <div className="space-y-6">
+      <div>
+        <h3 className="mb-2.5 text-lg font-semibold">Being checked right now</h3>
+        <ul className="divide-y border-y">
+          {CHECKS.map(({ key, text }) => (
+            <li key={key} className="flex items-center gap-3 px-1 py-3">
+              <span className="flex-1">{text}</span>
+              <span className="sr-only">{checks[key] ? "Yes" : "No"}</span>
+              <Bubble filled={checks[key]}>Y</Bubble>
+              <Bubble filled={!checks[key]}>N</Bubble>
+            </li>
+          ))}
+        </ul>
       </div>
 
       <div>
-        <h3 className="mb-2 text-sm font-medium">
-          Incidents ({incidents.length})
-        </h3>
-        <div className="max-h-80 overflow-auto">
+        <h3 className="mb-2.5 text-lg font-semibold">Marked so far</h3>
+        <div className="max-h-60 overflow-auto">
           <IncidentList incidents={incidents} startedAt={startedAt} />
         </div>
       </div>
 
-      <details className="rounded-lg border p-3">
-        <summary className="cursor-pointer text-sm font-medium">
+      <div className="flex flex-wrap gap-3">
+        <Button onClick={onStop}>End session</Button>
+        <Button variant="outline" onClick={onCalibrate}>
+          Recalibrate
+        </Button>
+      </div>
+
+      <details className="border-y px-1 py-3">
+        <summary className="cursor-pointer font-medium">
           Debug panel
         </summary>
         <div className="mt-4 space-y-5">
@@ -69,9 +74,6 @@ export function LivePanel({
             onChange={onThresholdsChange}
           />
           <Telemetry face={face} baseline={baseline} />
-          <Button variant="outline" size="sm" onClick={onCalibrate}>
-            Recalibrate
-          </Button>
         </div>
       </details>
     </div>
