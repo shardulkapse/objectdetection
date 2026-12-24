@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Webcam Proctoring Demo
 
-## Getting Started
+An exam proctoring demo that runs entirely in the browser. It watches the webcam during a session and gives you a timeline of incidents at the end. There is no backend: video is analysed on the device and never uploaded.
 
-First, run the development server:
+![A running session with an open incident](docs/live.jpg)
+
+![The summary with a timeline of incidents](docs/summary.jpg)
+
+## What it flags
+
+| Incident | When it counts |
+| --- | --- |
+| Looking away from the screen, or eyes closed | After 1.5 seconds |
+| Head turned more than 20° | After 1.5 seconds |
+| No face in view | After 1.5 seconds |
+| More than one face in view | Immediately |
+| Phone, book, laptop or remote in view | Immediately, checked every 0.9 seconds |
+
+If the same problem returns within 2 seconds, it stays one incident. The delay, the head angle and the gaze sensitivity can be changed in the debug panel during a session.
+
+## Run it
+
+You need Node.js 22.18 or newer (the tests run TypeScript directly) and a webcam.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open <http://localhost:3000>. Browsers only allow camera access on `localhost` or over HTTPS.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm test        # gaze and incident logic
+npm run lint
+npm run build
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## How it works
 
-## Learn More
+- **Gaze and head angle:** [MediaPipe Face Mesh](https://www.npmjs.com/package/@mediapipe/face_mesh) finds the face landmarks. `src/lib/gaze.ts` turns them into iris positions, eye opening and head angles, and compares those with a baseline recorded while you look at a dot.
+- **Objects:** [COCO-SSD](https://www.npmjs.com/package/@tensorflow-models/coco-ssd) on TensorFlow.js looks for forbidden objects.
+- **Incidents:** `src/lib/incidents.ts` groups repeated readings into incidents with a start, an end and a snapshot.
+- **Session:** `src/hooks/use-proctoring.ts` runs the camera, the models and the calibration. The screens are in `src/components`.
 
-To learn more about Next.js, take a look at the following resources:
+The Face Mesh files are copied from `node_modules` to `public/face_mesh` when you run `npm install`. The COCO-SSD model is downloaded from Google's servers, so loading it needs an internet connection.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Limits
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- This is a demo, not a tool for real exams. Its thresholds have not been validated across different people, cameras or lighting, and it will make mistakes in both directions.
+- Everything happens on the test-taker's own device, so they could tamper with it.
+- Incidents are kept in memory. Refreshing or closing the tab discards them unless you export the session as JSON.

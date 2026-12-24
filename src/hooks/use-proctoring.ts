@@ -15,8 +15,10 @@ import {
 import { loadModels } from "@/lib/models";
 
 export type Status =
+  | "Idle"
   | "Loading models"
   | "Starting camera"
+  | "Ready"
   | "Calibrating"
   | "Running"
   | "Stopped"
@@ -29,8 +31,6 @@ export type FaceInfo = {
   gaze: Gaze;
 };
 
-export type LogEntry = { id: number; ts: number; text: string };
-
 export const VIDEO_WIDTH = 640;
 export const VIDEO_HEIGHT = 420;
 const VIDEO_FPS = 12;
@@ -38,6 +38,12 @@ const VIDEO_FPS = 12;
 const DETECT_INTERVAL = 900; // ms
 const TARGET_OBJECTS = ["book", "cell phone", "laptop", "remote"];
 const CALIBRATION_SAMPLES = 30;
+
+const NO_FACE: FaceInfo = {
+  faceCount: 0,
+  violationReason: null,
+  gaze: DEFAULT_BASELINE,
+};
 
 const captureFrame = (video: HTMLVideoElement) => {
   const canvas = document.createElement("canvas");
@@ -47,19 +53,29 @@ const captureFrame = (video: HTMLVideoElement) => {
   return canvas.toDataURL("image/jpeg", 0.86);
 };
 
+const startError = (e: unknown) => {
+  switch (e instanceof DOMException ? e.name : "") {
+    case "NotAllowedError":
+      return "Camera access is blocked. Allow it in your browser's site settings, then try again.";
+    case "NotFoundError":
+      return "No camera was found. Connect one, then try again.";
+    case "NotReadableError":
+      return "The camera is in use by another app. Close it, then try again.";
+    default:
+      return "The detection models or camera failed to start. Check your connection, then try again.";
+  }
+};
+
 export function useProctoring(videoRef: RefObject<HTMLVideoElement | null>) {
-  const [active, setActive] = useState(true);
-  const [status, setStatus] = useState<Status>("Loading models");
-  const [modelReady, setModelReady] = useState(false);
-  const [cameraReady, setCameraReady] = useState(false);
-  const [log, setLog] = useState<LogEntry[]>([]);
+  const [active, setActive] = useState(false);
+  const [status, setStatus] = useState<Status>("Idle");
+  const [error, setError] = useState<string | null>(null);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [endedAt, setEndedAt] = useState<number | null>(null);
   const [incidents, setIncidents] = useState<Incident[]>([]);
-  const [face, setFace] = useState<FaceInfo>({
-    faceCount: 0,
-    violationReason: null,
-    gaze: DEFAULT_BASELINE,
-  });
+  const [face, setFace] = useState(NO_FACE);
   const [baseline, setBaseline] = useState(DEFAULT_BASELINE);
+  const [calibrationProgress, setCalibrationProgress] = useState(0);
   const [thresholds, setThresholds] = useState<Thresholds>({
     horizontal: 0.18,
     vertical: 0.22,
@@ -71,11 +87,25 @@ export function useProctoring(videoRef: RefObject<HTMLVideoElement | null>) {
   const baselineRef = useRef(baseline);
   const thresholdsRef = useRef(thresholds);
   const samplesRef = useRef<Gaze[] | null>(null); // null unless calibrating
-  const nextLogId = useRef(0);
+  const recordingRef = useRef(false); // true once the first calibration is done
 
-  const pushLog = useCallback((text: string) => {
-    const entry = { id: nextLogId.current++, ts: Date.now(), text };
-    setLog((prev) => [entry, ...prev].slice(0, 10));
+  const start = () => {
+    recordingRef.current = false;
+    setError(null);
+    setStartedAt(null);
+    setEndedAt(null);
+    setIncidents([]);
+    setFace(NO_FACE);
+    setStatus("Loading models");
+    setActive(true);
+  };
+
+  /** Ends the session; `notice` explains an end the user did not ask for. */
+  const stop = useCallback((notice: string | null = null) => {
+    setError(notice);
+    setEndedAt(Date.now());
+    setStatus("Stopped");
+    setActive(false);
   }, []);
 
   useEffect(() => {
@@ -87,33 +117,31 @@ export function useProctoring(videoRef: RefObject<HTMLVideoElement | null>) {
     let stream: MediaStream | null = null;
     const tracker = new IncidentTracker();
 
-    const release = () => {
-      ended = true;
-      cancelAnimationFrame(frame);
-      window.clearInterval(detectTimer);
-      stream?.getTracks().forEach((t) => t.stop());
-      samplesRef.current = null;
-      tracker.finish();
-      setIncidents(tracker.incidents);
-      setCameraReady(false);
+    const fail = (message: string) => {
+      setError(message);
+      setStatus("Error");
+      setActive(false);
     };
 
     const addCalibrationSample = (samples: Gaze[], gaze: Gaze) => {
       samples.push(gaze);
+      setCalibrationProgress(samples.length / CALIBRATION_SAMPLES);
       if (samples.length < CALIBRATION_SAMPLES) return;
 
       const result = medianGaze(samples);
       samplesRef.current = null;
       baselineRef.current = result;
       setBaseline(result);
+      if (!recordingRef.current) {
+        recordingRef.current = true;
+        setStartedAt(Date.now());
+      }
       setStatus("Running");
-      pushLog("Calibration done.");
     };
 
     const run = async () => {
       const { objects, faceMesh } = await loadModels();
       if (ended) return;
-      setModelReady(true);
       setStatus("Starting camera");
 
       const camera = await navigator.mediaDevices.getUserMedia({
@@ -129,22 +157,29 @@ export function useProctoring(videoRef: RefObject<HTMLVideoElement | null>) {
         return;
       }
       stream = camera;
+      // Without this the last frame would stay on screen and keep passing the checks.
+      camera.getVideoTracks()[0].onended = () => {
+        if (ended) return;
+        if (recordingRef.current) {
+          stop("The camera was disconnected, so the session ended early.");
+        } else {
+          fail("The camera was disconnected. Reconnect it, then try again.");
+        }
+      };
 
       const video = videoRef.current;
       if (!video) throw new Error("videoRef not ready");
       video.srcObject = camera;
       await video.play();
       if (ended) return;
-      setCameraReady(true);
-      setStatus("Running");
-      pushLog("Models loaded. Camera started. Click “Calibrate gaze”.");
+      setStatus("Ready");
 
       const report = (source: string, sightings: Sighting[]) => {
-        const raised = tracker.update(source, sightings, Date.now(), () =>
+        if (!recordingRef.current) return;
+        tracker.update(source, sightings, Date.now(), () =>
           captureFrame(video),
         );
         setIncidents(tracker.incidents);
-        for (const incident of raised) console.log("Incident:", incident);
       };
 
       faceMesh.onResults((results) => {
@@ -225,24 +260,29 @@ export function useProctoring(videoRef: RefObject<HTMLVideoElement | null>) {
     run().catch((e) => {
       if (ended) return;
       console.error(e);
-      release();
-      setStatus("Error");
-      pushLog("Failed to start. Check console.");
+      fail(startError(e));
     });
 
-    return release;
-  }, [active, pushLog, videoRef]);
-
-  const stop = () => {
-    setActive(false);
-    setStatus("Stopped");
-    pushLog("Stopped.");
-  };
+    return () => {
+      ended = true;
+      cancelAnimationFrame(frame);
+      window.clearInterval(detectTimer);
+      stream?.getTracks().forEach((t) => t.stop());
+      samplesRef.current = null;
+      tracker.finish();
+      setIncidents(tracker.incidents);
+    };
+  }, [active, stop, videoRef]);
 
   const startCalibration = () => {
     samplesRef.current = [];
+    setCalibrationProgress(0);
     setStatus("Calibrating");
-    pushLog("Calibration started: look at the center and keep still…");
+  };
+
+  const cancelCalibration = () => {
+    samplesRef.current = null;
+    setStatus(recordingRef.current ? "Running" : "Ready");
   };
 
   const changeThresholds = (next: Thresholds) => {
@@ -252,15 +292,18 @@ export function useProctoring(videoRef: RefObject<HTMLVideoElement | null>) {
 
   return {
     status,
-    modelReady,
-    cameraReady,
-    log,
+    error,
+    startedAt,
+    endedAt,
     incidents,
     face,
     baseline,
+    calibrationProgress,
     thresholds,
+    start,
     stop,
     startCalibration,
+    cancelCalibration,
     changeThresholds,
   };
 }

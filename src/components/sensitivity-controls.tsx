@@ -15,33 +15,33 @@ export function SensitivityControls({
   onChange: (next: Thresholds) => void;
 }) {
   return (
-    <div className="min-w-70 basis-full rounded-2xl border border-white/10 bg-black/20 p-3">
-      <div className="text-xs font-extrabold text-slate-100/90">Sensitivity</div>
-      <div className="mt-2 grid gap-3 sm:grid-cols-2">
-        {SLIDERS.map(({ key, label, min, max, step, digits, unit }) => (
-          <label
-            key={key}
-            className="grid grid-cols-[86px_1fr_44px] items-center gap-2 text-xs"
-          >
-            <span className="font-bold text-slate-200/80">{label}</span>
-            <input
-              type="range"
-              min={min}
-              max={max}
-              step={step}
-              value={thresholds[key]}
-              onChange={(e) =>
-                onChange({ ...thresholds, [key]: Number(e.target.value) })
-              }
-              className="w-full accent-indigo-400"
-            />
-            <span className="text-right tabular-nums text-slate-200/80">
-              {thresholds[key].toFixed(digits)}
-              {unit}
-            </span>
-          </label>
-        ))}
-      </div>
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">
+        Higher values are more forgiving.
+      </p>
+      {SLIDERS.map(({ key, label, min, max, step, digits, unit }) => (
+        <label
+          key={key}
+          className="grid grid-cols-[80px_1fr_40px] items-center gap-2 text-xs"
+        >
+          {label}
+          <input
+            type="range"
+            min={min}
+            max={max}
+            step={step}
+            value={thresholds[key]}
+            onChange={(e) =>
+              onChange({ ...thresholds, [key]: Number(e.target.value) })
+            }
+            className="w-full accent-primary"
+          />
+          <span className="text-right tabular-nums">
+            {thresholds[key].toFixed(digits)}
+            {unit}
+          </span>
+        </label>
+      ))}
     </div>
   );
 }
