@@ -187,7 +187,8 @@ export default function ProctoringPOCPage() {
       const leftEyeHeight = Math.abs(leftEyeTop.y - leftEyeBottom.y) || 1e-6;
       const rightEyeHeight = Math.abs(rightEyeTop.y - rightEyeBottom.y) || 1e-6;
 
-      const leftIrisX = clamp01((leftIris.x - leftEyeInner.x) / leftEyeWidth);
+      // Measure both eyes from their image-left corner: outer (33) here, inner (362) below.
+      const leftIrisX = clamp01((leftIris.x - leftEyeOuter.x) / leftEyeWidth);
       const rightIrisX = clamp01(
         (rightIris.x - rightEyeInner.x) / rightEyeWidth,
       );
