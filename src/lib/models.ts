@@ -24,7 +24,7 @@ const loadFaceMesh = async () => {
   });
   faceMesh.setOptions({
     refineLandmarks: true, // required for the iris landmarks
-    maxNumFaces: 4,
+    maxNumFaces: 2,
     minDetectionConfidence: 0.5,
     minTrackingConfidence: 0.5,
   });

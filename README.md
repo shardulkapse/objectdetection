@@ -2,6 +2,8 @@
 
 An exam proctoring demo that runs entirely in the browser. It watches the webcam during a session and gives you a timeline of incidents at the end. There is no backend: video is analysed on the device and never uploaded.
 
+**Live demo:** [objectdetection-six.vercel.app](https://objectdetection-six.vercel.app)
+
 ![A running session with an open incident](docs/live.jpg)
 
 ![The summary, with a bubble filled in wherever something was flagged](docs/summary.jpg)
